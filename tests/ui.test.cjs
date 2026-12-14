@@ -62,7 +62,7 @@ function setup({saved = null, readDenied = false, writeDenied = false, rooms = [
   body.append(aside);
   const elements = {};
   for (const id of ["canvas","modal","dialogbody","status","hint","hintline","chapter","room","entry","time","clock",
-    "fill","echo","undo","restart","slots","help","map","mute"]) {
+    "fill","echo","undo","restart","slots","help","map","mute","run-stats","personal-record"]) {
     const el = elements[id] = new Element();
     el.id = id;
     if (id === "status") aside.append(el);
@@ -303,3 +303,75 @@ test("a completed room reopens with its best echo count preserved after a poorer
   assert.equal(JSON.parse(repeat.writes.at(-1)).done["0"],0);
 });
 
+
+const smallRoom={name:"Финиш",chapter:1,rows:["#####","#S.E#","#####"]};
+const finishRoom=h=>{h.key("ArrowRight");h.key("ArrowRight");h.advance(300)};
+const find=(root,txt)=>root.textContent===txt?root:root.children.map(child=>find(child,txt)).find(Boolean);
+
+test("new record counts successful steps across the whole run, survives replay and reload",()=>{
+  const rooms=[smallRoom,fixture];
+  const h=setup({rooms});
+  h.key("ArrowUp"); // wall
+  h.key("ArrowRight");
+  h.key("ArrowLeft");
+  finishRoom(h); // detour is counted, blocked move is not
+  assert.deepEqual(JSON.parse(h.writes.at(-1)).records,{"0":{steps:4,loops:0}});
+  assert.equal(h.elements["run-stats"].textContent,"Маршрут: 4 шага · 0 петель");
+  assert.ok(find(h.elements.dialogbody,"Новый личный рекорд!"));
+  find(h.elements.dialogbody,"Пройти ещё раз").emit("click");
+  assert.equal(h.elements.modal.open,false);
+  assert.equal(h.elements["run-stats"].textContent,"Маршрут: 0 шагов · 0 петель");
+  assert.equal(h.elements["personal-record"].textContent,"Рекорд: 4 шага · 0 петель");
+  finishRoom(h);
+  const saved=h.writes.at(-1);
+  assert.deepEqual(JSON.parse(saved).records,{"0":{steps:2,loops:0}});
+  const again=setup({rooms,saved});
+  assert.equal(again.elements["personal-record"].textContent,"Рекорд: 2 шага · 0 петель");
+  again.click("map");
+  assert.ok(find(again.elements.dialogbody,"2 шага · 0 петель"));
+});
+
+test("ranking prioritizes fewer loops, then fewer steps; ties are not records",()=>{
+  const rooms=[smallRoom,fixture], base=(steps,loops)=>JSON.stringify({done:{"0":0},records:{"0":{steps,loops}},current:0});
+  const h=setup({rooms,saved:base(2,0)});
+  h.key("ArrowRight");h.click("echo");finishRoom(h);
+  assert.deepEqual(JSON.parse(h.writes.at(-1)).records["0"],{steps:2,loops:0});
+  assert.ok(find(h.elements.dialogbody,"3 шага · 1 петля"));
+  assert.ok(!find(h.elements.dialogbody,"Новый личный рекорд!"));
+  const v=setup({rooms,saved:base(2,1)});
+  v.key("ArrowRight");v.key("ArrowLeft");finishRoom(v);
+  assert.deepEqual(JSON.parse(v.writes.at(-1)).records["0"],{steps:4,loops:0});
+  const same=setup({rooms,saved:base(2,0)});
+  finishRoom(same);
+  assert.ok(!find(same.elements.dialogbody,"Новый личный рекорд!"));
+});
+
+test("legacy completion survives migration; malformed, aliased and orphan records are ignored",()=>{
+  const rooms=[smallRoom,fixture];
+  const h=setup({rooms,saved:JSON.stringify({done:{"0":0},records:{"0":{steps:-1,loops:1},"00":{steps:1,loops:0},"1":{steps:1,loops:0}},current:0,mute:false})});
+  assert.equal(h.elements["personal-record"].textContent,"Рекорд: пока нет");
+  h.click("map");
+  assert.match(h.elements.dialogbody.children[1].textContent,/Пройдено: 1 из 2/);
+  find(h.elements.dialogbody,"Вернуться").emit("click");
+  finishRoom(h);
+  const state=JSON.parse(h.writes.at(-1));
+  assert.deepEqual(state.done,{"0":0});
+  assert.deepEqual(state.records,{"0":{steps:2,loops:0}});
+  assert.equal(state.mute,false);
+});
+
+test("room records remain separate; full reset discards the current route only",()=>{
+  const rooms=[smallRoom,{...smallRoom,name:"Второй финиш"}];
+  const h=setup({rooms});
+  finishRoom(h);
+  find(h.elements.dialogbody,"Следующая комната").emit("click");
+  assert.equal(h.elements["personal-record"].textContent,"Рекорд: пока нет");
+  h.key("ArrowRight");h.advance(30000); // timeout starts loop 1
+  h.click("undo"); // undo starts loop 2
+  assert.equal(h.elements["run-stats"].textContent,"Маршрут: 1 шаг · 2 петли");
+  h.key("ArrowRight");h.click("restart");
+  find(h.elements.dialogbody,"Начать заново").emit("click");
+  assert.equal(h.elements["run-stats"].textContent,"Маршрут: 0 шагов · 0 петель");
+  h.key("ArrowRight");h.key("ArrowLeft");finishRoom(h);
+  assert.deepEqual(JSON.parse(h.writes.at(-1)).records,{"0":{steps:2,loops:0},"1":{steps:4,loops:0}});
+});

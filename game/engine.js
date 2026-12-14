@@ -49,6 +49,7 @@
     #time = 0;
     #won = false;
     #attempt = 1;
+    #steps = 0;
     #nextId = 1;
     #lastReset = "start";
 
@@ -79,6 +80,7 @@
       const tile = this.#tile(x, y);
       if (tile === "#" || (tile >= "A" && tile <= "C" && !this.#echoHolds(tile.toLowerCase()))) return false;
       this.#player = {x, y};
+      this.#steps = Math.min(Number.MAX_SAFE_INTEGER, this.#steps + 1);
       this.#record.push({at: this.#time, x, y});
       if (tile === "E") this.#won = true;
       return true;
@@ -135,6 +137,7 @@
       this.#echoes = [];
       this.#nextId = 1;
       this.#attempt = 0;
+      this.#steps = 0;
       this.#reset("restart");
       return true;
     }
@@ -164,6 +167,8 @@
         gates: {A: plates.a, B: plates.b, C: plates.c},
         won: this.#won,
         attempt: this.#attempt,
+        steps: this.#steps,
+        loops: this.#attempt - 1,
         canCommit: this.#canStoreEcho(),
         canUndo: echoes.length > 0,
         lastReset: this.#lastReset,

@@ -5,21 +5,34 @@ const levels=globalThis.SCHOOL_LEVELS, art=globalThis.SchoolArt;
 const names=['Старое крыло','На одной частоте','Чужие голоса','Последний эфир'];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const KEY='shkola-posle-zvonka.progress.v1';
+const validRoom=k=>/^(0|[1-9][0-9]*)$/.test(k)&&+k<levels.length;
+const validRecord=v=>v&&typeof v==='object'&&!Array.isArray(v)&&
+ Number.isSafeInteger(v.steps)&&v.steps>=1&&Number.isSafeInteger(v.loops)&&v.loops>=0;
+const better=(a,b)=>!b||a.loops<b.loops||(a.loops===b.loops&&a.steps<b.steps);
+const metric=(n,one,few,many)=>{
+ const last=n%10, lastTwo=n%100;
+ return n+' '+(lastTwo>=11&&lastTwo<=14?many:last===1?one:last>=2&&last<=4?few:many);
+};
+const scoreText=({steps,loops})=>metric(steps,'шаг','шага','шагов')+' · '+metric(loops,'петля','петли','петель');
 const SAVE_UNAVAILABLE='Сохранение недоступно. После закрытия игры прогресс может пропасть.';
 function load(){
- const clean={done:{},current:0,mute:true};
+ const clean={done:{},records:{},current:0,mute:true};
  let raw;
  try{raw=localStorage.getItem(KEY);}
  catch{return {progress:clean,warning:SAVE_UNAVAILABLE};}
  if(raw==null)return {progress:clean,warning:''};
  try{
-  if(raw.length>4096)throw new Error('progress too large');
+  if(raw.length>8192)throw new Error('progress too large');
   const p=JSON.parse(raw);
   if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('invalid progress');
   const done=p.done&&typeof p.done==='object'&&!Array.isArray(p.done)?
-   Object.fromEntries(Object.entries(p.done).filter(([k,v])=>/^(0|[1-9][0-9]*)$/.test(k)&&+k<levels.length&&Number.isInteger(v)&&v>=0&&v<=3)):{};
+   Object.fromEntries(Object.entries(p.done).filter(([k,v])=>validRoom(k)&&Number.isInteger(v)&&v>=0&&v<=3)):{};
+  // Legacy saves retain completion and echo counts; no step score is fabricated.
+  const records=p.records&&typeof p.records==='object'&&!Array.isArray(p.records)?
+   Object.fromEntries(Object.entries(p.records).filter(([k,v])=>validRoom(k)&&Object.prototype.hasOwnProperty.call(done,k)&&validRecord(v))
+    .map(([k,{steps,loops}])=>[k,{steps,loops}])):{};
   const current=Number.isInteger(p.current)&&p.current>=0&&p.current<levels.length?p.current:0;
-  return {progress:{done,current,mute:p.mute!==false},warning:''};
+  return {progress:{done,records,current,mute:p.mute!==false},warning:''};
  }catch{return {progress:clean,warning:'Сохранение не удалось прочитать. Открыта первая комната.'};}
 }
 const {progress,warning:initialWarning}=load();
@@ -85,11 +98,18 @@ function setLevel(i,persist=true){
  by('chapter').textContent='Глава '+chapter+' · '+names[chapter-1]+' · '+(i+1)+'/'+levels.length;
  by('room').textContent=l.name;by('entry').textContent=l.intro||'Дойди до выхода. Твои двойники повторяют предыдущие попытки.';
  by('hintline').textContent=l.hint||'Сохрани попытку на плите, чтобы двойник удерживал проход.';
+ showRoomRecord();
  c.setAttribute('aria-label',l.name+'. Игровое поле. Движение стрелками или кнопками под полем.');
  refresh();paint(performance.now());
 }
+function showRoomRecord(){
+ const value=progress.records[index];
+ by('personal-record').textContent=value?'Рекорд: '+scoreText(value):'Рекорд: пока нет';
+}
 function refresh(){
  state=engine.snapshot();
+ const stats='Маршрут: '+scoreText(state);
+ if(by('run-stats').textContent!==stats)by('run-stats').textContent=stats;
  const left=state.timeLeft??Math.max(0,state.duration-state.time);
  by('time').textContent=String(Math.ceil(left)).padStart(2,'0');
  by('clock').classList.toggle('low',left<=6&&!state.won);
@@ -100,16 +120,23 @@ function refresh(){
  Array.from(by('slots').children).forEach((x,n)=>x.classList.toggle('on',n<state.echoes.length));
  if(state.won&&!shownWin){
   shownWin=true;active=false;last=null;stopInputs();play('win');
-  const used=state.echoes.length;if(!seen(index)||progress.done[index]>used)progress.done[index]=used;save();
+  const used=state.echoes.length;if(!seen(index)||progress.done[index]>used)progress.done[index]=used;
+  const score={steps:state.steps,loops:state.loops},newRecord=better(score,progress.records[index]);
+  if(newRecord)progress.records[index]=score;
+  showRoomRecord();save();
   const level=levels[index];
   pendingWin=setTimeout(()=>{
    pendingWin=0;
    const final=index===levels.length-1, chapterDone=!final&&levels[index+1].chapter!==level.chapter;
    const title=final?'Первый звонок':chapterDone?'Глава пройдена':'Выход открыт';
-   const copy=(level.outro||'Ты успел выбраться из комнаты.')+' Двойников: '+used+'.';
-   const buttons=final?[['К комнатам',roomMenu,'accent'],['Пройти ещё раз',()=>setLevel(index)]]:
-      [[chapterDone?'Следующая глава':'Следующая комната',()=>setLevel(index+1),'accent'],['К комнатам',roomMenu]];
-   show('won',title,copy,buttons);
+   const copy=level.outro||'Ты успел выбраться из комнаты.';
+   const summary=el('div',null,'record-summary');
+   summary.append(el('strong',newRecord?'Новый личный рекорд!':'Твой маршрут'),el('p',scoreText(score)));
+   if(!newRecord)summary.append(el('p','Рекорд: '+scoreText(progress.records[index])));
+   const replay=['Пройти ещё раз',()=>setLevel(index)];
+   const buttons=final?[['К комнатам',roomMenu,'accent'],replay]:
+      [[chapterDone?'Следующая глава':'Следующая комната',()=>setLevel(index+1),'accent'],replay,['К комнатам',roomMenu]];
+   show('won',title,copy,buttons,summary);
   },300);
  }
 }
@@ -173,13 +200,15 @@ function roomMenu(){
   for(const {a,i} of inChapter){
    const b=command((seen(i)?'✓ ':String(i+1).padStart(2,'0')+' ') + a.name,()=>setLevel(i));
    b.setAttribute('aria-current',i===index?'true':'false');b.dataset.done=String(seen(i));
+   const score=progress.records[i];
+   if(score)b.append(el('span',scoreText(score),'room-record'));
    cells.append(b);
   }boxes.append(cells);
  }
  show('map','Карта школы','Комнаты можно открывать в любом порядке. Пройдено: '+Object.keys(progress.done).length+' из '+levels.length+'.',[['Вернуться',closeDialog,'accent']],boxes);
 }
 function rules(){
- show('help','Как играть','Дойди до светящейся двери. На каждую попытку есть 30 секунд: отсчёт идёт с первого шага. Встань на круглую плиту и нажми «Оставить двойника». В новом забеге двойник повторит твой путь и останется на плите, пока ты проходишь через ворота. Можно оставить до трёх двойников.',
+ show('help','Как играть','Дойди до светящейся двери. На каждую попытку есть 30 секунд: отсчёт идёт с первого шага. Встань на круглую плиту и нажми «Оставить двойника». В новом забеге двойник повторит твой путь и останется на плите, пока ты проходишь через ворота. Можно оставить до трёх двойников. Для рекорда сначала учитывается меньшее число петель, а при равенстве — меньшее число шагов. В петли входят звонки, запись и отмена двойника.',
  [['Вернуться',closeDialog,'accent']]);
 }
 function stopPointer(id){

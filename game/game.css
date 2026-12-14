@@ -5,3 +5,9 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .tech-note{margin:1rem auto;padding:1rem;max-width:45rem;background:#3c2946;border:1px solid #d5abc6;border-radius:12px;color:#faecf6}
+
+.run-records{display:grid;gap:3px;padding:.65rem .72rem;border-radius:10px;background:#131c31;font-variant-numeric:tabular-nums}
+.run-records p,.room-record{font-size:.875rem;line-height:1.35}.run-records #personal-record{color:var(--teal)}
+.record-summary{margin-top:12px;padding:12px 14px;border:1px solid #465277;border-radius:12px;background:#151d32;color:var(--teal)}
+.record-summary p{margin-top:4px;color:var(--muted);font-variant-numeric:tabular-nums}
+.room-record{display:block;color:var(--muted);font-weight:500;margin-top:.18rem}
