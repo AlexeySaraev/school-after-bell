@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Школа после звонка</string>
+    <string name="retry">Повторить</string>
+    <string name="close_game">Выйти</string>
+    <string name="keep_playing">Продолжить игру</string>
+    <string name="exit_title">Выйти из игры?</string>
+    <string name="exit_body">Сохранённый прогресс останется на устройстве.</string>
+    <string name="webview_unavailable">Игра не может запуститься без системного компонента Android System WebView. Проверьте, включён ли он в настройках устройства.</string>
+    <string name="package_unavailable">Не удалось открыть встроенный файл игры. Попробуйте ещё раз. Если ошибка повторится, переустановите APK.</string>
+    <string name="renderer_unavailable">Игровой экран закрылся. Нажмите «Повторить», чтобы открыть игру снова.</string>
+    <color name="game_background">#11142B</color>
+    <color name="icon_background">#23294E</color>
+    <color name="game_accent">#F7C788</color>
+    <string name="webview_compatibility">Игровое поле не запустилось. Повтори попытку. Если не помогло, обнови Android System WebView или открой скачанную игру в современном браузере.</string>
+</resources>
+

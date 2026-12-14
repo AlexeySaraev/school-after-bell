@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.SchoolAfterBell" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/game_background</item>
+        <item name="android:navigationBarColor">@color/game_background</item>
+        <item name="android:statusBarColor">@color/game_background</item>
+        <item name="android:colorAccent">@color/game_accent</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowSplashScreenBackground">@color/game_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>
+
